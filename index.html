@@ -379,7 +379,7 @@ const ro=new ResizeObserver(()=>{track.scrollLeft=cur*track.clientWidth});ro.obs
 const fromHash=()=>{const k=B.findIndex(b=>"#"+b.id===location.hash);return k};
 window.addEventListener("hashchange",()=>{const k=fromHash();if(k>=0&&k!==cur)select(k,true)});
 renderPills();renderPanels();
-let start=fromHash();if(start<0){start=B.findIndex(b=>b.id===get("ri-tab"));if(start<0)start=1}
+let start=fromHash();if(start<0)start=0;
 requestAnimationFrame(()=>select(start,false));
 }
 </script>
