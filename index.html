@@ -46,6 +46,10 @@ main::-webkit-scrollbar{display:none}
 .head h2{font:400 24px/1.1 "Young Serif",Georgia,serif;margin:0;color:var(--c)}
 .head span{color:var(--soft);font-size:14px;white-space:nowrap}
 h3.sub{font-size:15px;font-weight:700;margin:22px 0 10px;color:var(--soft)}
+.fh{display:flex;align-items:center;gap:8px;color:var(--c);font:400 19px/1.2 "Young Serif",Georgia,serif;margin:26px 0 12px}
+.fh:first-of-type{margin-top:6px}
+.fh i{width:10px;height:10px;border-radius:50%;background:var(--c)}
+.fh span{font:500 14px Figtree,system-ui,sans-serif;color:var(--soft)}
 .grid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:640px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}}
 @media(min-width:980px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -310,7 +314,8 @@ function panel(b){
   let rs=(b.id==="favoritos"?R.filter(r=>favs.has(r.id)):R.filter(r=>bk(r)===b.id)).filter(r=>!gone.has(r.id));
   rs=rs.filter(match);
   let inner;
-  inner=rs.length?list(rs):emptyMsg(b);
+  if(b.id==="favoritos"&&rs.length)inner=B.slice(1).map(x=>{const g=rs.filter(r=>bk(r)===x.id);return g.length?`<h3 class="sub fh" style="--c:${x.c}"><i></i>${esc(x.name)} <span>${g.length}</span></h3>${list(g)}`:""}).join("");
+  else inner=rs.length?list(rs):emptyMsg(b);
   const n=rs.length;
   return `<section class="panel" style="--c:${b.c}" id="p-${b.id}" role="tabpanel" aria-label="${esc(b.name)}"><div class="in"><div class="head"><h2>${esc(b.name)}</h2><span>${n} ${n===1?"ideia":"ideias"}</span></div>${inner}${b.id==="favoritos"?'<p class="note">Por agora, os favoritos ficam guardados só neste dispositivo.</p>':""}${b.id!=="favoritos"&&R.some(r=>bk(r)===b.id&&gone.has(r.id))?`<button class="restore" data-restore="${b.id}">Repor receitas apagadas (${R.filter(r=>bk(r)===b.id&&gone.has(r.id)).length})</button>`:""}</div></section>`;
 }
