@@ -165,6 +165,7 @@ h3.sec{font:400 21px/1.2 "Young Serif",Georgia,serif;margin:28px 0 4px}
 .pk .tile{width:44px;height:44px;font-size:26px}.pk b{display:block;font-weight:600;line-height:1.3}.pk small{color:var(--soft);font-size:14px}.pk em{color:var(--acc);font-style:normal}
 .week button:focus-visible,.x1:focus-visible,.slot button:focus-visible,.ses button:focus-visible,.btn:focus-visible,.chips button:focus-visible,.step button:focus-visible,.pk:focus-visible,.shop input:focus-visible,.add input:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
 .toast button[hidden]{display:none}
+.slot.more>button:first-child{min-height:44px}@media(min-width:1000px){.slot.more{min-height:0}}
 </style>
 </head>
 <body>
@@ -188,7 +189,7 @@ const B=[
  {id:"semana",name:"Semana",c:"#1f8a9c"},
  {id:"compras",name:"Compras",c:"#2f8f4e"},
  {id:"prep-pequeno-almoco",rec:1,name:"Pequeno-almoço",c:"#b0702a",note:NOTE},
- {id:"prep-refeicoes",rec:1,name:"Almoço e jantar",c:"#5a63c9",note:NOTE},
+ {id:"prep-refeicoes",rec:1,name:"Refeições",c:"#5a63c9",note:NOTE},
 ];
 // n nome, t minutos, s marmitas, k dias no frigorífico (4 se faltar), f congela, w só se faz inteira, u nome da dose
 const R=[
@@ -430,14 +431,21 @@ const monday=()=>plus(today(),-((new Date().getDay()+6)%7));
 const MES=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
 const DIA=["domingo","segunda","terça","quarta","quinta","sexta","sábado"],DC=["dom","seg","ter","qua","qui","sex","sáb"];
 const dm=s=>dt(s).getDate()+" "+MES[dt(s).getMonth()];
-const SLOTS=[{id:"pa",name:"Pequeno-almoço",b:"prep-pequeno-almoco"},{id:"al",name:"Almoço",b:"prep-refeicoes"},{id:"ja",name:"Jantar",b:"prep-refeicoes"}];
+// Duas categorias por dia. As refeições têm dois lugares ("al" e "ja"), porque um dia pode levar mais do que uma.
+const CATS=[{name:"Pequeno-almoço",b:"prep-pequeno-almoco",ids:["pa"]},{name:"Refeição",b:"prep-refeicoes",ids:["al","ja"]}];
+const SLOTS=CATS.flatMap(c=>c.ids.map(id=>({id,name:c.name,b:c.b})));
 let plan=get("mc-plan")||{};     // {"2027-01-04|pa":"id da receita"}
 let shop=get("mc-shop")||{};     // {segunda-feira:{done:{artigo:quantidade},extra:[{t,d}]}}
 let week=get("mc-week")||"";if(!(week>=monday()))week=monday();
-const savePlan=()=>put("mc-plan",plan),saveShop=()=>put("mc-shop",shop);
+// Se o primeiro lugar das refeições vagar, a segunda passa para a frente.
+const tidy=()=>Object.keys(plan).forEach(k=>{if(k.endsWith("|ja")){const a=k.replace("|ja","|al");if(!byId[plan[a]]){plan[a]=plan[k];delete plan[k]}}});
+const savePlan=()=>{tidy();put("mc-plan",plan)},saveShop=()=>put("mc-shop",shop);
+tidy();
 const shopOf=()=>shop[week]||(shop[week]={done:{},extra:[]});
 const days=()=>[0,1,2,3,4,5,6].map(n=>plus(week,n));
 const weekLabel=()=>week===monday()?"Esta semana":week===plus(monday(),7)?"Próxima semana":week===plus(monday(),-7)?"Semana passada":"Semana de "+dm(week);
+// Põe a receita no primeiro lugar livre do dia ou, se estiver cheio, no último.
+const place=(d,c,id)=>{plan[d+"|"+(c.ids.find(x=>!byId[plan[d+"|"+x]])||c.ids.at(-1))]=id};
 const planned=()=>days().flatMap(d=>SLOTS.map(s=>({d,s,r:byId[plan[d+"|"+s.id]]}))).filter(x=>x.r);
 // Sessões de cozinha: a primeira é na véspera do primeiro dia. Cada sessão cobre o que aguenta no frigorífico
 // (ou no congelador); o que sobra passa para uma nova sessão na véspera desse dia.
@@ -469,9 +477,10 @@ const weekNav=()=>`<div class="week"><button data-week="-7" aria-label="Semana a
 function planView(){
   const t=today(),n=planned().length,ses=sessions(),prev=days().some(d=>SLOTS.some(s=>byId[plan[plus(d,-7)+"|"+s.id]]));
   const grid=days().map(d=>`<section class="day${d===t?" now":""}" aria-label="${DIA[dt(d).getDay()]}, ${dm(d)}"><h3>${cap(DIA[dt(d).getDay()])}<span>${dm(d)}${d===t?" · hoje":""}</span></h3>${SLOTS.map(s=>{
-    const r=byId[plan[d+"|"+s.id]],c=B.find(b=>b.id===s.b).c,k=d+"|"+s.id;
+    const r=byId[plan[d+"|"+s.id]],c=B.find(b=>b.id===s.b).c,k=d+"|"+s.id,more=s.id==="ja";
+    if(more&&!r&&!byId[plan[d+"|al"]])return "";
     return r?`<div class="slot" style="--c:${c}"><button data-id="${r.id}"><span class="em" aria-hidden="true">${r.e}</span><span><small>${s.name}</small><b>${esc(r.n)}</b></span></button><button class="x1" data-clear="${k}" aria-label="Tirar ${esc(r.n)} de ${DIA[dt(d).getDay()]}">✕</button></div>`
-    :`<div class="slot no" style="--c:${c}"><button data-pick="${k}"><span class="em" aria-hidden="true">+</span><span><small>${s.name}</small><b>Escolher</b></span></button></div>`}).join("")}</section>`).join("");
+    :`<div class="slot no${more?" more":""}" style="--c:${c}"><button data-pick="${k}"><span class="em" aria-hidden="true">+</span><span>${more?"<b>Outra refeição</b>":`<small>${s.name}</small><b>Escolher</b>`}</span></button></div>`}).join("")}</section>`).join("");
   const cook=ses.length?`<h3 class="sec">Quando cozinhar</h3><p class="lead">O mínimo de sessões, contando com os dias que cada marmita aguenta no frigorífico.</p><div class="cook">${ses.map(s=>`<div class="ses"><h4>${cap(DIA[dt(s.day).getDay()])}, ${dm(s.day)}</h4>${s.list.sort((a,b)=>temp(a.r).localeCompare(temp(b.r))).map(e=>`<button data-id="${e.r.id}" data-n="${e.make}"><i aria-hidden="true">${e.r.e}</i><span><b>${esc(e.r.n)}</b><small>${unit(e.r,e.make)} · ${temp(e.r)} · ${time(e.r.t)}${e.ice?" · congela "+e.ice:""}</small></span></button>`).join("")}</div>`).join("")}</div>${ses.some(s=>s.list.some(e=>e.ice))?'<p class="note">Passa as congeladas para o frigorífico de véspera.</p>':""}`:"";
   return `<div class="head"><h2>Semana</h2><span>${n} ${n===1?"marmita":"marmitas"}</span></div>${weekNav()}<div class="days">${grid}</div>${cook}<div class="acts">${n?'<button class="btn main" data-go="compras">Ver lista de compras</button><button class="btn" data-wipe>Limpar semana</button>':prev?'<button class="btn main" data-copy>Copiar a semana anterior</button>':""}</div>`;
 }
@@ -523,8 +532,8 @@ const dayChips=(on,attr)=>days().map((d,i)=>`<button ${attr}="${d}" aria-pressed
 const stepText=(s,n)=>s.replace(/\b4 marmitas( untadas)?/g,(m,u)=>n===1?"1 marmita"+(u?" untada":""):n+" marmitas"+(u||""));
 const countIn=id=>planned().filter(x=>x.r.id===id).length;
 function planBlock(r){
-  const sl=SLOTS.filter(s=>s.b===bk(r)),n=countIn(r.id);
-  return `<h4 class="mt">Juntar à semana</h4>${weekNav()}${sl.map(s=>`${sl.length>1?`<p class="lab">${s.name}</p>`:""}<div class="chips" data-slot="${s.id}" role="group" aria-label="${s.name}">${dayChips(d=>plan[d+"|"+s.id]===r.id,"data-day")}</div>`).join("")}<p class="note" style="margin:0">${n?"Planeada para "+n+(n===1?" refeição":" refeições")+" nesta semana.":"Toca nos dias em que a queres comer. Se o dia já tiver outra receita, esta fica no lugar dela."}</p>`;
+  const c=CATS.find(x=>x.b===bk(r)),n=countIn(r.id);
+  return `<h4 class="mt">Juntar à semana</h4>${weekNav()}<div class="chips" role="group" aria-label="${c.name}">${dayChips(d=>SLOTS.some(s=>plan[d+"|"+s.id]===r.id),"data-day")}</div><p class="note" style="margin:0">${n?"Planeada para "+n+(n===1?" refeição":" refeições")+" nesta semana.":"Toca nos dias em que a queres comer."}</p>`;
 }
 let batch=4;
 const ingList=r=>ING[r.id].map(x=>`<li>${esc(ingText(x,batch/r.s))}</li>`).join("");
@@ -543,9 +552,9 @@ function showRecipe(id,n){
   $("#pb").onclick=e=>{
     const w=e.target.closest("[data-week]"),d=e.target.closest("[data-day]");
     if(w)setWeek(+w.dataset.week);
-    else if(d){const key=d.dataset.day+"|"+d.parentNode.dataset.slot;change("",()=>{plan[key]===id?delete plan[key]:plan[key]=id})}
+    else if(d){const v=d.dataset.day,on=SLOTS.filter(s=>plan[v+"|"+s.id]===id);change("",()=>on.length?on.forEach(s=>delete plan[v+"|"+s.id]):place(v,CATS.find(c=>c.b===bk(r)),id))}
     else return;
-    const sel=w?`[data-week="${w.dataset.week}"]`:`[data-slot="${d.parentNode.dataset.slot}"] [data-day="${d.dataset.day}"]`;
+    const sel=w?`[data-week="${w.dataset.week}"]`:`[data-day="${d.dataset.day}"]`;
     $("#pb").innerHTML=planBlock(r);$("#pb "+sel).focus({preventScroll:true});
   };
   $("#del").onclick=()=>removeRecipe(id);
@@ -555,7 +564,7 @@ function showRecipe(id,n){
   $("#x").focus({preventScroll:true});
 }
 function showPicker(key){
-  const [d0,sid]=key.split("|"),s=SLOTS.find(x=>x.id===sid),on=new Set([d0]);open="pick:"+key;
+  const [d0,sid]=key.split("|"),s=CATS.find(c=>c.ids.includes(sid)),on=new Set([d0]);open="pick:"+key;
   const rs=live().filter(r=>bk(r)===s.b).sort((a,b)=>favs.has(b.id)-favs.has(a.id));
   sheet.classList.add("pick");
   sheet.innerHTML=`<button class="icon x" id="x" aria-label="Fechar">✕</button><div class="body"><h2 id="dt">${s.name}</h2><p class="lab">Para que dias?</p><div class="chips" id="pd">${dayChips(d=>on.has(d),"data-day")}</div>${rs.map(r=>`<button class="pk" data-rec="${r.id}"><span class="tile" aria-hidden="true">${r.e}</span><span><b>${esc(r.n)}</b><small>${time(r.t)} · ${temp(r)} · ${keep(r)>=21?"3 semanas":keep(r)+" dias"}${r.f?" ou congela":""}</small></span><em>${favs.has(r.id)?"♥":""}</em></button>`).join("")}</div>`;
@@ -563,7 +572,7 @@ function showPicker(key){
   sheet.querySelector(".body").onclick=e=>{
     const d=e.target.closest("[data-day]"),r=e.target.closest("[data-rec]");
     if(d){const v=d.dataset.day;on.has(v)?on.size>1&&on.delete(v):on.add(v);d.setAttribute("aria-pressed",on.has(v))}
-    if(r){closeRecipe();change(on.size+(on.size===1?" marmita: ":" marmitas: ")+byId[r.dataset.rec].n,()=>on.forEach(v=>plan[v+"|"+sid]=r.dataset.rec))}
+    if(r){closeRecipe();change(on.size+(on.size===1?" marmita: ":" marmitas: ")+byId[r.dataset.rec].n,()=>on.forEach(v=>place(v,s,r.dataset.rec)))}
   };
   $("#x").focus({preventScroll:true});
 }

@@ -1,6 +1,6 @@
 # A Cozinha da Marta
 
-Refeições preparadas com antecedência: monta na marmita, leva ao forno, guarda no frigorífico. A app tem receitas de pequeno-almoço e de almoço e jantar, um plano semanal e uma lista de compras feita a partir do plano.
+Refeições preparadas com antecedência: monta na marmita, leva ao forno, guarda no frigorífico. A app tem receitas de pequeno-almoço e de refeições (almoço ou jantar), um plano semanal e uma lista de compras feita a partir do plano.
 
 É uma única página HTML (`index.html`), sem base de dados. Dentro do script da página:
 
