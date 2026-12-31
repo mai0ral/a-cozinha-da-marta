@@ -133,7 +133,7 @@ h3.sec{font:400 21px/1.2 "Young Serif",Georgia,serif;margin:28px 0 4px}
 .lot{border-top:1px solid color-mix(in srgb,var(--c) 22%,transparent);padding:4px 0 10px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}.lot.ok>button{opacity:.6}
 .lot .done{display:flex;align-items:center;gap:8px;min-height:44px;margin-left:auto;font-size:15px;font-weight:600;cursor:pointer}.lot .done input{width:22px;height:22px;margin:0;accent-color:var(--c)}
 .free{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;font-weight:600;color:var(--c)}.free .btn{color:var(--ink)}
-.ses .lot>button{width:100%;display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;border:0;background:none;text-align:left;padding:8px 0 4px;cursor:pointer;min-height:44px}
+.ses .lot>button:first-child{width:100%;display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px;border:0;background:none;text-align:left;padding:8px 0 4px;cursor:pointer;min-height:44px}
 .ses b{display:block;font-weight:600;line-height:1.3}.ses small{font-size:14px;color:var(--soft);display:block}
 .ses i{font-style:normal;font-size:20px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
@@ -160,6 +160,8 @@ h3.sec{font:400 21px/1.2 "Young Serif",Georgia,serif;margin:28px 0 4px}
 .toast button[hidden]{display:none}
 .slot.more>button:first-child{min-height:44px}@media(min-width:1000px){.slot.more{min-height:0}}
 .ses>.lot:first-child{border-top:0}
+.lot .toss{margin-left:auto}.late small{color:var(--acc);font-weight:600}.toast span{white-space:normal;line-height:1.3;padding:4px 0}
+.toast{width:max-content}.toss{flex:none}
 </style>
 </head>
 <body>
@@ -430,9 +432,10 @@ let shop=get("mc-shop")||{};     // {segunda-feira:{done:{artigo:quantidade},ext
 let week=get("mc-week")||"";if(!(week>=monday()))week=monday();
 // Se o primeiro lugar das refeições vagar, a segunda passa para a frente.
 const tidy=()=>Object.keys(plan).forEach(k=>{if(k.endsWith("|ja")){const a=k.replace("|ja","|al");if(!byId[plan[a]]){plan[a]=plan[k];delete plan[k]}}});
-// Lotes de marmitas: {r receita, day dia em que se cozinha, n quantas, done já cozinhado, w semana a que pertence}.
+// Lotes de marmitas: {r receita, day dia em que se cozinha, n quantas restam contando as comidas, m quantas se cozinharam, done já cozinhado, w semana a que pertence}.
 // Só existe um lote gravado quando se escolhe uma quantidade diferente da planeada ou quando já está cozinhado.
 let lots=(get("mc-lots")||[]).filter(l=>byId[l.r]);
+lots.forEach(l=>{if(l.done&&!l.m)l.m=l.n});
 const savePlan=()=>{tidy();put("mc-plan",plan);put("mc-lots",lots)},saveShop=()=>put("mc-shop",shop);
 tidy();
 const shopOf=()=>shop[week]||(shop[week]={done:{},extra:[]});
@@ -460,13 +463,13 @@ function stock(){
 function sessions(){
   const {ls,open}=stock(),by={},last=days()[6];
   const at=(day,e)=>{(by[day]||(by[day]=[])).push(e)};
-  ls.filter(x=>x.l.w===week).forEach(x=>at(x.l.day,{r:x.r,lot:x.l,day:x.l.day,done:x.l.done,make:x.n,n:x.got.length,ice:x.got.filter(d=>d>plus(x.l.day,keep(x.r))).length}));
+  ls.filter(x=>x.l.w===week).forEach(x=>at(x.l.day,{r:x.r,lot:x.l,day:x.l.day,done:x.l.done,make:x.l.done?x.l.m||x.n:x.n,n:x.got.length,ice:x.got.filter(d=>d>plus(x.l.day,keep(x.r))).length}));
   let left=open.filter(x=>x.d>=week&&x.d<=last);
   const marked=Object.keys(by).filter(d=>d>=today()||by[d].some(e=>!e.done)).sort();
   while(left.length){
-    const f=left[0],day=marked.find(d=>d<f.d&&f.d<=until(f.r,d))||plus(f.d,-1),m=new Map,rest=[];
+    const f=left[0],day=marked.find(d=>d<f.d&&f.d<=until(f.r,d))||[plus(f.d,-1),f.d>=today()?today():""].sort()[1],m=new Map,rest=[];
     for(const x of left){
-      if(x.d<=day||x.d>until(x.r,day)){rest.push(x);continue}
+      if(x.d<day||x.d>until(x.r,day)){rest.push(x);continue}
       const e=m.get(x.r.id)||{r:x.r,day,n:0,ice:0};e.n++;if(x.d>plus(day,keep(x.r)))e.ice++;m.set(x.r.id,e);
     }
     m.forEach(e=>at(day,{...e,make:round(e.r,e.n)}));
@@ -474,14 +477,16 @@ function sessions(){
   }
   return Object.keys(by).sort().map(day=>({day,list:by[day].sort((a,b)=>temp(a.r).localeCompare(temp(b.r)))}));
 }
-// O que há feito e ainda por comer: refeições de dias passados contam como comidas.
-const inStock=()=>stock().ls.filter(x=>x.l.done&&until(x.r,x.l.day)>=today()).map(x=>({...x,free:x.n-x.got.length,left:x.n-x.got.filter(d=>d<today()).length})).filter(x=>x.left>0);
+// O que há feito e ainda por comer: refeições de dias passados contam como comidas. O que passou do prazo
+// continua à vista até ser deitado fora.
+const inStock=()=>stock().ls.filter(x=>x.l.done).map(x=>({...x,free:x.n-x.got.length,left:x.n-x.got.filter(d=>d<today()).length})).filter(x=>x.left>0);
 // Marmitas sem dia marcado que servem para o dia d.
 const spare=(id,d)=>stock().ls.filter(x=>x.l.r===id&&d>=x.l.day&&d<=until(x.r,x.l.day)).reduce((t,x)=>t+Math.max(0,x.n-x.got.length),0);
 function setLot(e,n,done){
   lots=lots.filter(l=>l!==e.lot);
   // Sem marmitas a mais e por cozinhar, basta o plano.
-  if(n>0&&(done||n>round(e.r,e.n)))lots.push({r:e.r.id,day:done&&!e.done&&e.day>today()?today():e.day,n,done:!!done,w:e.lot?e.lot.w:week});
+  // Um lote cozinhado fica guardado mesmo a zero, para a lista de compras saber que os ingredientes já se gastaram.
+  if(done||n>round(e.r,e.n))lots.push({r:e.r.id,day:done&&!e.done&&e.day>today()?today():e.day,n,...(done?{m:Math.max(n,e.lot&&e.lot.m||0)}:{}),done:!!done,w:e.lot?e.lot.w:week});
 }
 // Distribui as marmitas livres de um lote pelos dias seguintes ainda vazios.
 function spread(e){
@@ -513,9 +518,9 @@ function planView(){
   const step=(i,r,k)=>`<div class="step"><button data-lot="${i}" data-by="-1" aria-label="Menos ${esc(r.n)}">−</button><output>${unit(r,k)}</output><button data-lot="${i}" data-by="1" aria-label="Mais ${esc(r.n)}">+</button></div>`;
   const extra=(i,k)=>k>0?`<div class="free"><span>${livres(k)}</span><button class="btn" data-spread="${i}">Pôr nos dias seguintes</button></div>`:"";
   const have=inStock().map(x=>{
-    const i=rows.push({r:x.r,lot:x.l,day:x.l.day,done:true,make:x.n,n:x.got.length,eaten:x.n-x.left})-1,lim=plus(x.l.day,keep(x.r));
-    return `<div class="lot"><button data-id="${x.r.id}" data-n="${x.n}"><i aria-hidden="true">${x.r.e}</i><span><b>${esc(x.r.n)}</b><small>${lim>=t?"Até "+DC[dt(lim).getDay()]+", "+dm(lim)+(x.r.f?", ou congela":""):"Só se estiver no congelador"}</small></span></button>${step(i,x.r,x.left)}${extra(i,x.free)}</div>`}).join("");
-  const stk=have?`<h3 class="sec" style="margin-top:0">Em stock</h3><p class="lead">Marmitas já feitas. As dos dias que passaram contam como comidas; se comeres uma fora do plano, tira-a aqui.</p><div class="cook"><div class="ses">${have}</div></div><h3 class="sec">Plano</h3>`:"";
+    const i=rows.push({r:x.r,lot:x.l,day:x.l.day,done:true,make:x.n,n:x.got.length,eaten:x.n-x.left,left:x.left})-1,lim=plus(x.l.day,keep(x.r)),late=lim<t;
+    return `<div class="lot${late?" late":""}"><button data-id="${x.r.id}" data-n="${x.n}"><i aria-hidden="true">${x.r.e}</i><span><b>${esc(x.r.n)}</b><small>${late?(until(x.r,x.l.day)>=t?"Come só se foi congelada. O prazo no frigorífico acabou a ":"Passou do prazo a ")+dm(lim):"Até "+DC[dt(lim).getDay()]+", "+dm(lim)+(x.r.f?", ou congela":"")}</small></span></button>${step(i,x.r,x.left)}<button class="btn toss" data-toss="${i}">Deitar fora</button>${late?"":extra(i,x.free)}</div>`}).join("");
+  const stk=have?`<h3 class="sec" style="margin-top:0">Em stock</h3><p class="lead">Marmitas já feitas. As dos dias que passaram contam como comidas; se comeres uma fora do plano, carrega no menos.</p><div class="cook"><div class="ses">${have}</div></div><h3 class="sec">Plano</h3>`:"";
   const cook=ses.length?`<h3 class="sec">Quando cozinhar</h3><p class="lead">Aumenta a quantidade para fazeres marmitas a mais. As que não têm dia ficam livres para os dias seguintes.</p><div class="cook">${ses.map(s=>`<div class="ses"><h4>${cap(DIA[dt(s.day).getDay()])}, ${dm(s.day)}</h4>${s.list.map(e=>{
     const i=rows.push(e)-1;
     return `<div class="lot${e.done?" ok":""}"><button data-id="${e.r.id}" data-n="${e.make}"><i aria-hidden="true">${e.r.e}</i><span><b>${esc(e.r.n)}</b><small>${e.done?unit(e.r,e.make)+" · ":""}${temp(e.r)} · ${time(e.r.t)}${e.ice?" · congela "+e.ice:""}</small></span></button>${e.done?"":step(i,e.r,e.make)}<label class="done"><input type="checkbox" data-done="${i}" ${e.done?"checked":""}>Já cozinhei</label>${e.done?"":extra(i,e.make-e.n)}</div>`}).join("")}</div>`).join("")}</div>${ses.some(s=>s.list.some(e=>e.ice))?'<p class="note">Passa as congeladas para o frigorífico de véspera.</p>':""}`:"";
@@ -629,9 +634,13 @@ track.addEventListener("click",e=>{
   else if(x=hit("data-lot")){
     const i=x.dataset.lot,by=+x.dataset.by,e=rows[i],n=e.make+by*(e.r.w&&!e.done?e.r.s:1);
     if(by<0&&n<e.n&&!e.done)return toast("Tira primeiro um dia do plano");
-    if(e.done&&n<=e.eaten&&!e.eaten)change("«"+e.r.n+"» saiu do stock",()=>setLot(e,0));
+    if(e.done&&n<=e.eaten&&!e.eaten)change("«"+e.r.n+"» saiu do stock",()=>setLot(e,0,true));
     else change("",()=>setLot(e,n,e.done));
     const f=track.querySelector(`[data-lot="${i}"][data-by="${by}"]`);f&&f.focus({preventScroll:true});
+  }
+  else if(x=hit("data-toss")){
+    const e=rows[x.dataset.toss],k=e.left-(e.make-e.n);
+    change(unit(e.r,e.left)+" fora"+(k>0?". "+(k===1?"1 refeição volta":k+" refeições voltam")+" a precisar de ser cozinhada"+(k===1?"":"s"):""),()=>setLot(e,e.eaten,true));
   }
   else if(x=hit("data-spread")){const e=rows[x.dataset.spread],b4=Object.keys(plan).length;change("",()=>spread(e));const k=Object.keys(plan).length-b4;toast(k?(k===1?"1 marmita distribuída":k+" marmitas distribuídas"):"Não há dias vazios antes de acabar o prazo")}
   else if(hit("data-copy"))change("Semana copiada",()=>days().forEach(d=>SLOTS.forEach(s=>{const v=plan[plus(d,-7)+"|"+s.id];if(v)plan[d+"|"+s.id]=v})));
